@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <title>BrainWeb</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css" integrity="sha384-Gn5384xqQ1aoWXA+058RXPxPg6fy4IWvTNh0E263XmFcJlSAwiGgFAW/dAiS6JXm" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css?family=Roboto:100,300,400,500,700,900|Material+Icons" rel="stylesheet" type="text/css">
@@ -97,6 +98,12 @@
             </q-select>
           </div>
 
+          <!-- sign in, or edit one's skills -->
+          <div id="join" v-cloak>
+            <q-btn v-if="!uid" color="primary" no-caps label="Sign in to add your skills" @click="signIn"></q-btn>
+            <q-btn v-else color="primary" no-caps label="Edit my skills" @click="openMyCard"></q-btn>
+          </div>
+
           <!-- network -->
           <div id="network"></div>
             
@@ -114,10 +121,9 @@
             <div id="text">
               <h1>Community</h1>
               <p>
-                This is the BrainWeb. If you just logged in, your name should be an isolated dot flying
-                around. Find it, click on it, and add your skills. That will start creating links with
-                others, and you'll become part of the cluster of people sharing similar skills. You can
-                learn more about them by clicking on their dots.
+                This is the BrainWeb. Sign in with your GitHub account and add your skills:
+                you will be linked with the people who share them. Click on any dot to learn
+                about that person, or find people by skill with the search field.
               </p>
             </div>
 
@@ -148,9 +154,10 @@
 
               <!-- logged person's card -->
               <div v-else>
-                <q-dialog v-model="displayCard" @hide="updateUser">
-                  <q-card style="height:400px;width:400px">
-                    <q-card-section>
+                <q-dialog v-model="displayCard" @hide="onCardHide">
+                  <q-card style="min-height:400px;width:400px;max-width:90vw">
+                    <!-- Save is above the field, where the list of options cannot cover it -->
+                    <q-card-section class="row items-center justify-between">
                       <q-chip>
                         <q-avatar round size="48px">
                           <img :src="`https://avatars3.githubusercontent.com/u/${uid}?v=4`" />
@@ -159,22 +166,33 @@
                           {{userDisplayName}}
                         </a>
                       </q-chip>
+                      <div>
+                        <span class="q-mr-sm">{{saveStatus}}</span>
+                        <q-btn color="primary" no-caps label="Save" @click="saveAndClose"></q-btn>
+                      </div>
                     </q-card-section>
                     <q-card-section>
-                      <q-select
-                        label="Skills"
-                        filled
-                        v-model="people[people.map((o)=>o.uid).indexOf(uid)].skills"
-                        use-input
-                        use-chips
-                        multiple
-                        hide-dropdown-icon
-                        input-debounce="0"
-                        new-value-mode="add-unique"
-                        :options="skills"
-                        @filter="filterFn"
-                        @new-value="createValue"
-                      ></q-select>
+                      <!-- the div keeps the text typed but not entered -->
+                      <div @input="typedSkill = $event.target.value">
+                        <q-select
+                          ref="skillSelect"
+                          behavior="menu"
+                          label="Skills"
+                          hint="Type a skill and press Enter"
+                          filled
+                          :value="cardDraft"
+                          @input="onSkillsChange"
+                          use-input
+                          use-chips
+                          multiple
+                          hide-dropdown-icon
+                          input-debounce="0"
+                          new-value-mode="add-unique"
+                          :options="skillOptions"
+                          @filter="filterFn"
+                          @new-value="createValue"
+                        ></q-select>
+                      </div>
                     </q-card-section>
                   </q-card>
                 </q-dialog>
@@ -184,6 +202,10 @@
           </div>
         </div>
       </div>
+
+      <!-- jQuery and Bootstrap, for the menu on small screens -->
+      <script src="https://code.jquery.com/jquery-3.3.1.min.js"></script>
+      <script src="//maxcdn.bootstrapcdn.com/bootstrap/4.0.0/js/bootstrap.min.js"></script>
 
       <!-- sentry -->
       <script src="/js/sentry.min.js" data-lazy="no"></script>

@@ -72,7 +72,8 @@ const findNullEntriesInMatrix = (m) => {
 const removeNullEntriesInMatrix = (m, lut) => {
   const res = [];
   for(let i=0; i<lut.length; i++) {
-    res.push(m[lut[i]]);
+    // keep the same entries in the columns as in the rows
+    res.push(Float32Array.from(lut, (c) => m[lut[i]][c]));
   }
 
   return res;

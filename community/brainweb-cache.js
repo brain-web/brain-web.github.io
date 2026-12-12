@@ -4,7 +4,7 @@
 
 // change the version whenever the layout algorithm changes
 const CACHE_KEY = 'brainweb-layout';
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 // FNV-1a
 const hash = (str) => {

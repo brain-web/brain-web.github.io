@@ -118,3 +118,29 @@
     padding-left: 0 !important;
     padding-right: 0 !important;
 }
+
+#join {
+    position: fixed;
+    left: 10px;
+    bottom: 18px;
+    z-index: 60;
+}
+
+@media (max-width: 600px) {
+    #text p {
+        column-count: 1;
+    }
+    #join {
+        bottom: 80px;
+    }
+}
+
+#search-field .q-select {
+    min-width: 180px;
+}
+
+/* the .col rule above also removes the padding inside buttons */
+.q-btn .q-btn__wrapper.col {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+}

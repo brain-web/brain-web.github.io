@@ -15,6 +15,15 @@ export const data = {
 const REDRAW_DELAY_MS = 2000;
 let drawTimer;
 let hasDrawn = false;
+// the user can only be added once the circle is known
+let hasCircle = false;
+
+// start the graph below the introduction, keeping at least half of
+// the window for it
+const placeBelowText = (networkSel) => {
+  const textBottom = document.querySelector('#text').getBoundingClientRect().bottom + window.scrollY;
+  document.querySelector(networkSel).style.top = `${Math.min(textBottom, window.innerHeight/2)}px`;
+};
 
 const draw = async () => {
   const filteredPeople = BWData.filterPeople({
@@ -36,6 +45,8 @@ const draw = async () => {
     return;
   }
 
+  placeBelowText(data.networkSel);
+
   await BWGraph.addBrainWebToElement({
     sel: data.networkSel,
     people: filteredPeople,
@@ -47,17 +58,36 @@ const draw = async () => {
   BWUI.setAttributes({spinning: false});
 };
 
-const dataReceived = async (circle) => {
-  BWUI.databaseDicToPeopleArr(circle);
+const scheduleDraw = () => {
+  clearTimeout(drawTimer);
+  drawTimer = setTimeout(draw, hasDrawn ? REDRAW_DELAY_MS : 0);
+};
 
+// called both when the circle arrives and when the user signs in,
+// which can happen in either order
+const addMe = async () => {
+  if(!hasCircle) {
+    return;
+  }
   await BWUI.addCurrentUser({
     circleName: data.circleName,
     circleSkill: data.circleSkill,
     updateUserFn: BWFirebase.updateUser
   });
+  scheduleDraw();
+  BWUI.promptForSkills();
+};
 
-  clearTimeout(drawTimer);
-  drawTimer = setTimeout(draw, hasDrawn ? REDRAW_DELAY_MS : 0);
+const dataReceived = async (circle) => {
+  BWUI.databaseDicToPeopleArr(circle);
+  hasCircle = true;
+  scheduleDraw();
+  await addMe();
+};
+
+const loginUser = async (user) => {
+  await BWUI.loginUser(user);
+  await addMe();
 };
 
 export const init = (params) => {
@@ -84,7 +114,7 @@ export const init = (params) => {
   window.addEventListener('load', () => {
     // eslint-disable-next-line no-undef
     initApp({
-      loginUserFn: BWUI.loginUser,
+      loginUserFn: loginUser,
       logoutUserFn: BWUI.logoutUser
     });
     BWFirebase.listen(data);

@@ -54,17 +54,21 @@ All user data and real-time state is stored in a single Firebase Realtime Databa
 
 The community page is the most complex and uses ES modules:
 
-- `brainweb.js` — top-level orchestrator; imports the data, Firebase, graph and UI modules; debounces redraws after database changes
+- `brainweb.js` — top-level orchestrator; imports the data, Firebase, graph and UI modules; debounces redraws after database changes; adds the logged user once both the circle and the sign-in have arrived, in either order
 - `brainweb-data.js` — conversion between the Firebase dictionary and the people array, skill filtering, GitHub user lookup
 - `brainweb-firebase.js` — Firebase read/write of `circles/<circleName>`
 - `brainweb-graph.js` — runs the layout worker and draws the graph with D3 v5 (SVG + force simulation)
 - `brainweb-cache.js` — keeps the latest layout in `localStorage`
-- `brainweb-ui.js` — Vue app, user card display, skill form and search
+- `brainweb-ui.js` — Vue app, user card display and search
+- `brainweb-user.js` — adds the logged user to the circle
+- `brainweb-card.js` — Vue mixin for the logged user's skill card; saves on every change, on Save and on close
 - `worker.js` — web worker computing the layout with `umap-js.min.js` and `ml.min.js`
 
 The layout is computed as follows (`worker.js`). People are compared by the number of skills they share. A 2D UMAP embedding gives the initial positions, and a 5D embedding is used both to prune links (each node keeps its 8 nearest neighbours including itself) and to colour nodes (k-means, with k = √N of the people who have skills; the palette has 12 colours, so they can repeat). People without skills are placed on an ellipse around the graph. Because of the 0.5 background weight added to only one triangle of the matrix, a kept neighbour later in the list gets a link even with no shared skill. Nothing is drawn for fewer than 15 people.
 
 The cache key is a hash of each person's uid, name and skills. Bump `CACHE_VERSION` in `brainweb-cache.js` when changing the layout algorithm, or browsers will keep showing the old one.
+
+Pages with the collapsible navigation menu need jQuery and Bootstrap's JavaScript, or the menu does not open on small screens. Only the community page has a viewport meta tag.
 
 ### Videoconference rooms
 

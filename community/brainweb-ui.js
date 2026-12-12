@@ -1,6 +1,8 @@
 /* globals Quasar Vue*/
 
 import * as BWData from "./brainweb-data.js";
+import {addUser, findPerson} from "./brainweb-user.js";
+import {cardMixin} from "./brainweb-card.js";
 
 let app;
 
@@ -39,7 +41,7 @@ export const getAttribute = (key) => app[key];
  * Convert the current peopleArr in app.people to a databaseDic.
  * The result is uploaded to Firebase under the specified
  * circleName and uid.
- * @returns {void}
+ * @returns {Promise} Resolved once the database has the user
  */
 export const peopleArrToDatabaseDic = ({circleName, uid, updateUserFn}) => {
   const arr = [];
@@ -47,7 +49,8 @@ export const peopleArrToDatabaseDic = ({circleName, uid, updateUserFn}) => {
     arr.push(JSON.parse(JSON.stringify(p)));
   }
   const databaseDic = BWData.arr2dic(arr);
-  updateUserFn({databaseDic, circleName, uid});
+
+  return updateUserFn({databaseDic, circleName, uid});
 };
 
 /**
@@ -90,55 +93,38 @@ export const displayUserCard = (user) => {
   app.cardGitHubName = user.username;
   app.cardUID = user.uid;
   app.cardSkills = user.skills;
+  if(user.uid === app.uid) {
+    app.openDraft(user.skills);
+  }
   app.displayCard = true;
 };
 
-// eslint-disable-next-line max-statements
-export const addCurrentUser = async ({circleName, circleSkill, updateUserFn}) => {
-  // do not add if no user is logged in
-  if(app.uid === null) {
-    return;
-  }
-
-  // find if it's a new user and if displayName is set
-  const index = app.people.map((o) => o.uid).indexOf(app.uid);
-  const isNewUser = (index === -1);
-  const isUserWithoutDisplayName = (typeof app.userDisplayName === "undefined");
-
-  // fetch and update user information if it's a new
-  // user or if the displayName was not set.
-  if (isNewUser || isUserWithoutDisplayName) {
-    const {login} = await BWData.fetchUserInfoFromGitHub(app.uid);
-    const userDisplayName = app.userDisplayName || login;
-    app.userDisplayName = userDisplayName;
-    app.userGitHubName = login;
-    if (isNewUser) {
-      app.people.push({
-        displayname: userDisplayName,
-        username: login,
-        uid: app.uid,
-        skills: circleSkill?[circleSkill]:[]
-      });
-    }
-    peopleArrToDatabaseDic({circleName, uid: app.uid, updateUserFn});
-  } else {
-    if(circleSkill) {
-      if (!app.people[index].skills.map((s) => s.toLowerCase()).includes(circleSkill)) {
-        app.people[index].skills.push(circleSkill);
-        peopleArrToDatabaseDic({circleName, uid: app.uid, updateUserFn});
-      }
-    }
-    app.userGitHubName = app.people[index].username;
-  }
-
-  const newUser = app.people[index];
-  if(newUser) {
-    document.getElementById('user').addEventListener(
-      'click',
-      () => { displayUserCard(newUser); }
-    );
+export const openMyCard = () => {
+  const me = findPerson(app, app.uid);
+  if(me) {
+    displayUserCard(me);
   }
 };
+
+// open the card, once, for a user who has not entered any skill
+const promptedUsers = new Set();
+export const promptForSkills = () => {
+  const me = findPerson(app, app.uid);
+  if(me && me.skills.length === 0 && !app.displayCard && !promptedUsers.has(app.uid)) {
+    promptedUsers.add(app.uid);
+    displayUserCard(me);
+  }
+};
+
+/**
+ * Make sure the logged user is in the circle. Must only be called once
+ * the circle has been received, or their skills would be overwritten
+ * @returns {Promise} Resolved once the user is added
+ */
+export const addCurrentUser = ({circleName, circleSkill, updateUserFn}) => addUser(app, {
+  circleSkill,
+  saveFn: () => peopleArrToDatabaseDic({circleName, uid: app.uid, updateUserFn})
+});
 
 export const loginUser = async (user) => {
   const { displayName, photoURL, providerData } = user;
@@ -149,9 +135,10 @@ export const loginUser = async (user) => {
 
   const [{uid}] = providerData;
 
+  const name = displayName || (await BWData.fetchUserInfoFromGitHub(uid)).login;
+  app.userDisplayName = name;
   app.uid = uid;
   app.userSignedIn = true;
-  app.userDisplayName = displayName?displayName:((await BWData.fetchUserInfoFromGitHub(uid)).login);
   app.userPicture = photoURL;
 
   document.querySelectorAll("text.name").forEach((el) => {
@@ -193,8 +180,16 @@ const showPeopleBySkills = (filterSkills) => {
 export const init = ({appSel, circleName, updateUserFn}) => {
   Quasar.Dark.set(true);
 
+  // clicking one's own name in the navigation bar opens the card
+  document.getElementById('loginStatus').addEventListener('click', (ev) => {
+    if(ev.target.id === 'user') {
+      openMyCard();
+    }
+  });
+
   app = new Vue({
     el: appSel,
+    mixins: [cardMixin({saveFn: () => peopleArrToDatabaseDic({circleName, uid: app.uid, updateUserFn})})],
     data () {
       return {
         people: [], // all people in the network
@@ -227,25 +222,10 @@ export const init = ({appSel, circleName, updateUserFn}) => {
       }
     },
     methods: {
-      filterFn (val, update) {
-        update(() => {
-          const needle = val.trim().toLowerCase();
-          this.options = app.skills.filter((v) => v.trim().toLowerCase()
-            .indexOf(needle) > -1);
-        });
+      signIn() {
+        window.signIn();
       },
-      createValue (val, done) {
-        app.skills.push(val);
-        done(val);
-      },
-      updateUser() {
-        // app.spinning = true;
-        peopleArrToDatabaseDic({
-          uid: app.uid,
-          circleName,
-          updateUserFn
-        });
-      },
+      openMyCard,
       goTo (url) {
         window.location = url;
       },

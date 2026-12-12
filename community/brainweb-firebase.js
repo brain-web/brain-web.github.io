@@ -13,18 +13,19 @@ export const init = ({
 /**
  * Update user in the Firebase database
  * @param {object} databaseDic Database dictionary
- * @returns {void}
+ * @returns {Promise} Rejected if the database refuses the update
  */
 export const updateUser = ({databaseDic, circleName, uid}) => {
   if(uid === null) {
     // config.BWData.data.spinning = false;
-    return;
+    return Promise.resolve();
   }
 
   const str = databaseDic[uid];
   const obj = {};
   obj[uid] = str;
-  firebase.database().ref(`circles/${circleName}`)
+
+  return firebase.database().ref(`circles/${circleName}`)
     .update(obj)
     .then(function() {
       // config.BWData.data.spinning = false;
@@ -33,6 +34,7 @@ export const updateUser = ({databaseDic, circleName, uid}) => {
       // config.BWData.data.spinning = false;
       Sentry.captureException(error);
       console.log('update: error', error);
+      throw error;
     });
 };
 
