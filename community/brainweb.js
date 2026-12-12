@@ -11,15 +11,12 @@ export const data = {
   filterSkills: null
 };
 
-const dataReceived = async (circle) => {
-  BWUI.databaseDicToPeopleArr(circle);
+// wait for database changes to quiet down before redrawing
+const REDRAW_DELAY_MS = 2000;
+let drawTimer;
+let hasDrawn = false;
 
-  await BWUI.addCurrentUser({
-    circleName: data.circleName,
-    circleSkill: data.circleSkill,
-    updateUserFn: BWFirebase.updateUser
-  });
-
+const draw = async () => {
   const filteredPeople = BWData.filterPeople({
     people: BWUI.getAttribute("people"),
     filterSkills: data.filterSkills
@@ -42,11 +39,25 @@ const dataReceived = async (circle) => {
   await BWGraph.addBrainWebToElement({
     sel: data.networkSel,
     people: filteredPeople,
-    userDisplayName: BWUI.getAttribute("userDisplayName"),
+    getUserDisplayName: () => BWUI.getAttribute("userDisplayName"),
     userClickFn: (user) => { BWUI.displayUserCard(filteredPeople[user.index]); }
   });
 
+  hasDrawn = true;
   BWUI.setAttributes({spinning: false});
+};
+
+const dataReceived = async (circle) => {
+  BWUI.databaseDicToPeopleArr(circle);
+
+  await BWUI.addCurrentUser({
+    circleName: data.circleName,
+    circleSkill: data.circleSkill,
+    updateUserFn: BWFirebase.updateUser
+  });
+
+  clearTimeout(drawTimer);
+  drawTimer = setTimeout(draw, hasDrawn ? REDRAW_DELAY_MS : 0);
 };
 
 export const init = (params) => {

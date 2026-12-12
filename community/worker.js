@@ -150,26 +150,21 @@ const pruneSkillsMatrixBasedOnEmbeddingNearestNeighbours = (matrix, embedding) =
   }
 };
 
-const skillsMatrixClustersToGroups = (matrix, network) => {
-  const {agnes} = ML.HClust;
-  const tree = agnes(matrix, {
-    method: 'ward'
-  });
-  const N = matrix.length;
-  const ngroups = Math.floor(Math.sqrt(N));
-  const groups = tree.group(ngroups);
-  for(let i=0; i<groups.children.length; i++) {
-    if(groups.children[i].constructor.name === "ClusterLeaf") {
-      network.nodes[groups.children[i].index].group = 0;
-    } else {
-      for(const p of groups.children[i].index) {
-        network.nodes[p.index].group = i;
-      }
-    }
+// colour groups: k-means on the 5D embedding. People without any
+// skill are not embedded, and get a group of their own
+const embeddingClustersToGroups = (embedding, lut, network) => {
+  const k = Math.floor(Math.sqrt(embedding.length));
+  const {KMeans: kMeans} = ML;
+  const {clusters} = kMeans(embedding, k, {seed: 1, initialization: 'kmeans++'});
+  for(const node of network.nodes) {
+    node.group = k;
+  }
+  for(let i=0; i<clusters.length; i++) {
+    network.nodes[lut[i]].group = clusters[i];
   }
 };
 
-const matrixToNetwork = (matrix, embedding, width, height, Z, names, loggedUser) => {
+const matrixToNetwork = (matrix, embedding, width, height, Z, names) => {
   const nodes = [];
   const links = [];
   const N = matrix.length;
@@ -181,10 +176,6 @@ const matrixToNetwork = (matrix, embedding, width, height, Z, names, loggedUser)
       vx: 0,
       vy: 0
     };
-
-    if(loggedUser === names[i]) {
-      nodes[i].classes = "logged";
-    }
 
     for(let j=0; j<N; j++) {
       if(i!==j && matrix[i][j]>0) {
@@ -200,7 +191,7 @@ const matrixToNetwork = (matrix, embedding, width, height, Z, names, loggedUser)
 };
 
 // eslint-disable-next-line max-statements
-const addBrainWebToElementWorkerFn = (people, userDisplayName, width, height) => {
+const addBrainWebToElementWorkerFn = (people, width, height) => {
   const names = people.map((o) => o.displayname);
   const radius = 5;
   const maj = width/height;
@@ -283,10 +274,10 @@ const addBrainWebToElementWorkerFn = (people, userDisplayName, width, height) =>
   }
 
   // build network
-  const prunedNetwork = matrixToNetwork(finalMatrix, finalEmbedding, width, height, Z, names, userDisplayName);
+  const prunedNetwork = matrixToNetwork(finalMatrix, finalEmbedding, width, height, Z, names);
 
   // cluster groups
-  skillsMatrixClustersToGroups(matrix, prunedNetwork);
+  embeddingClustersToGroups(embedding5, lut, prunedNetwork);
 
   return {prunedNetwork, radius};
 };
@@ -294,9 +285,9 @@ const addBrainWebToElementWorkerFn = (people, userDisplayName, width, height) =>
 self.onmessage = (message) => {
   if (message.data.method === 'addBrainWebToElement') {
     const { id, param } = message.data;
-    const { people, userDisplayName, width, height } = param;
+    const { people, width, height } = param;
     try {
-      const result = addBrainWebToElementWorkerFn(people, userDisplayName, width, height);
+      const result = addBrainWebToElementWorkerFn(people, width, height);
       postMessage({id, result});
     } catch (error) {
       postMessage({id, error});

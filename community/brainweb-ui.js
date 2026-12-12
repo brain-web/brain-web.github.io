@@ -51,21 +51,14 @@ export const peopleArrToDatabaseDic = ({circleName, uid, updateUserFn}) => {
 };
 
 /**
- * Takes a dictionary with people (as provided by Firebase) and pushes
- * it to the people array app.people used for display.
+ * Adds or updates the people in app.people from a Firebase dictionary.
  * @param {object} incomingPeopleDic Dictionary with people and their skills
  * @returns {void}
  */
 export const databaseDicToPeopleArr = (incomingPeopleDic) => {
-  const incomingPeopleArr = BWData.dic2arr(incomingPeopleDic);
-  const newPeople = incomingPeopleArr.filter((person) => {
-    const oldUIDs = app.people.map((o) => o.uid);
-    const includes = !(oldUIDs.includes(person.uid));
-
-    return includes;
-  });
-
-  for(const p of newPeople) {
+  const oldPeople = new Map(app.people.map((o) => [o.uid, o]));
+  const knownSkills = new Set(app.skills);
+  for(const p of BWData.dic2arr(incomingPeopleDic)) {
     if(typeof p.skills === "undefined") {
       p.skills = [];
     }
@@ -73,11 +66,17 @@ export const databaseDicToPeopleArr = (incomingPeopleDic) => {
       p.displayname = p.username;
     }
     for(const s of p.skills) {
-      if(!app.skills.includes(s)) {
+      if(!knownSkills.has(s)) {
+        knownSkills.add(s);
         app.skills.push(s);
       }
     }
-    app.people.push(p);
+    const oldPerson = oldPeople.get(p.uid);
+    if(!oldPerson) {
+      app.people.push(p);
+    } else if(!(app.displayCard && p.uid === app.uid)) { // don't overwrite a card being edited
+      Object.assign(oldPerson, p);
+    }
   }
 };
 

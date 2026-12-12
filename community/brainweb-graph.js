@@ -1,6 +1,8 @@
 /* globals d3 */
 /* eslint-disable no-invalid-this */
 
+import {getSignature, loadLayout, saveLayout} from "./brainweb-cache.js";
+
 const drag = (simulation) => {
   const dragstarted = (d) => {
     d3.event.sourceEvent.preventDefault();
@@ -26,12 +28,20 @@ const drag = (simulation) => {
     .on("end", dragended);
 };
 
-const chart = (data, {width, height, radius, userClickFn}) => {
-  const zoom = 1;
-  const {nodes, links} = data;
+// ticks computed before drawing, and the short animated settle that follows
+const SILENT_TICKS = 250;
+const SETTLE_ALPHA = 0.1;
+const SETTLE_ALPHA_DECAY = 0.08;
 
-  const simulation = d3.forceSimulation(nodes)
-    .velocityDecay(0.1)
+let currentSimulation;
+
+// replaces the previous simulation, without starting it
+const createSimulation = (nodes, links) => {
+  if(currentSimulation) {
+    currentSimulation.stop();
+  }
+  currentSimulation = d3.forceSimulation(nodes)
+    .velocityDecay(0.4)
     .force(
       "link",
       d3.forceLink(links)
@@ -41,8 +51,34 @@ const chart = (data, {width, height, radius, userClickFn}) => {
 
           return dist;
         }))
-    .force("collision", d3.forceCollide(5));
-  window.theSimulation = simulation;
+    .force("collision", d3.forceCollide(5))
+    .stop();
+  window.theSimulation = currentSimulation;
+
+  return currentSimulation;
+};
+
+const settle = (simulation, ticked, {isCached, onSettledFn}) => {
+  // cached positions are already settled
+  if(!isCached) {
+    for(let i=0; i<SILENT_TICKS; i++) {
+      simulation.tick();
+    }
+    onSettledFn();
+  }
+  ticked();
+  simulation
+    .on("tick", ticked)
+    .alpha(SETTLE_ALPHA)
+    .alphaDecay(SETTLE_ALPHA_DECAY)
+    .restart();
+};
+
+const chart = (data, {width, height, radius, userClickFn, isCached, onSettledFn}) => {
+  const zoom = 1;
+  const {nodes, links} = data;
+
+  const simulation = createSimulation(nodes, links);
 
   const mouseover = () => {
     d3.select(this).transition()
@@ -95,7 +131,7 @@ const chart = (data, {width, height, radius, userClickFn}) => {
     .attr('x', 6)
     .attr('y', 3);
 
-  simulation.on("tick", () => {
+  const ticked = () => {
     link
       .attr("x1", (d) => d.source.x)
       .attr("y1", (d) => d.source.y)
@@ -104,7 +140,9 @@ const chart = (data, {width, height, radius, userClickFn}) => {
 
     node
       .attr("transform", (d) => `translate(${d.x}, ${d.y})`);
-  });
+  };
+
+  settle(simulation, ticked, {isCached, onSettledFn});
 
   return svg.node();
 };
@@ -130,39 +168,10 @@ const workerFnWrapper = (method, param) => new Promise((resolve, reject) => {
   worker.addEventListener('message', handleMessage);
 });
 
-/**
- * Create and add a BrainWeb graph to document
- * @param {string} sel Selector for the element where the graph will be added
- * @param {array} people People in the graph
- * @param {string} userDisplayName Name of the current user
- * @param {function} userClickFn Function to call when a user node is clicked
- * @returns {void}
- */
-export const addBrainWebToElement = async ({
-  sel,
-  people,
-  userDisplayName,
-  userClickFn
-}) => {
-  const el = document.querySelector(sel);
-  const width = el.offsetWidth;
-  const height = el.offsetHeight;
+let latestSignature;
 
-  // compute the network
-  const {
-    prunedNetwork,
-    radius
-  } = await workerFnWrapper('addBrainWebToElement', {
-    people,
-    userDisplayName,
-    width,
-    height
-  });
-
-  // draw and display
-  const mysvg = chart(prunedNetwork, {width, height, radius, userClickFn});
-  el.innerHTML = "";
-  el.appendChild(mysvg);
+// functions used from the console and by the skill search
+const addConsoleFunctions = (prunedNetwork) => {
 
   /**
    * Debug function to download the network. Call from the console.
@@ -186,4 +195,81 @@ export const addBrainWebToElement = async ({
       .filter((d) => filterPeople.includes(d.id))
       .attr("visibility", "visible");
   };
+};
+
+const markUser = ({nodes}, userDisplayName) => {
+  for(const node of nodes) {
+    if(node.id === userDisplayName) {
+      node.classes = "logged";
+    }
+  }
+};
+
+// draw and display
+const draw = (el, {prunedNetwork, radius, isCached}, {signature, width, height, userClickFn}) => {
+  const mysvg = chart(prunedNetwork, {
+    width,
+    height,
+    radius,
+    userClickFn,
+    isCached,
+    onSettledFn: () => saveLayout(signature, prunedNetwork, {width, height, radius})
+  });
+  el.innerHTML = "";
+  el.appendChild(mysvg);
+};
+
+const computeLayout = async (signature, {people, width, height}) => {
+  const cache = loadLayout(signature, width, height);
+  if(cache) {
+    return {prunedNetwork: cache.network, radius: cache.radius, isCached: true};
+  }
+
+  try {
+    const result = await workerFnWrapper('addBrainWebToElement', {people, width, height});
+
+    return Object.assign({isCached: false}, result);
+  } catch (err) {
+    // allow the same data to be tried again
+    latestSignature = null;
+    throw err;
+  }
+};
+
+/**
+ * Create and add a BrainWeb graph to document. Does nothing if the
+ * people and their skills are the same as in the latest call
+ * @param {string} sel Selector for the element where the graph will be added
+ * @param {array} people People in the graph
+ * @param {function} getUserDisplayName Returns the name of the current user
+ * @param {function} userClickFn Function to call when a user node is clicked
+ * @returns {void}
+ */
+export const addBrainWebToElement = async ({
+  sel,
+  people,
+  getUserDisplayName,
+  userClickFn
+}) => {
+  const signature = getSignature(people);
+  if(signature === latestSignature) {
+    return;
+  }
+  latestSignature = signature;
+
+  const el = document.querySelector(sel);
+  const width = el.offsetWidth;
+  const height = el.offsetHeight;
+
+  // compute the network
+  const layout = await computeLayout(signature, {people, width, height});
+
+  // newer data arrived while computing
+  if(signature !== latestSignature) {
+    return;
+  }
+
+  markUser(layout.prunedNetwork, getUserDisplayName());
+  draw(el, layout, {signature, width, height, userClickFn});
+  addConsoleFunctions(layout.prunedNetwork);
 };
