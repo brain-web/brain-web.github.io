@@ -4,7 +4,7 @@
 
 // change the version whenever the layout algorithm changes
 const CACHE_KEY = 'brainweb-layout';
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 // FNV-1a
 const hash = (str) => {
@@ -30,7 +30,8 @@ export const loadLayout = (signature, width, height) => {
 
     // fit the cached positions to the current size
     const scale = Math.min(width/cache.width, height/cache.height);
-    for(const node of cache.network.nodes) {
+    // (the grid of people without skills stays in its corner)
+    for(const node of cache.network.nodes.filter((n) => !n.isolated)) {
       node.x = width/2 + (node.x - cache.width/2)*scale;
       node.y = height/2 + (node.y - cache.height/2)*scale;
     }
@@ -44,7 +45,7 @@ export const loadLayout = (signature, width, height) => {
 // must be called after d3 has replaced link ids by node objects
 export const saveLayout = (signature, {nodes, links}, {width, height, radius}) => {
   const network = {
-    nodes: nodes.map(({id, group, x, y}) => ({id, group, x, y})),
+    nodes: nodes.map(({id, group, x, y, isolated}) => ({id, group, x, y, isolated})),
     links: links.map(({source, target, value}) => ({source: source.id, target: target.id, value}))
   };
   try {

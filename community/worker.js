@@ -165,6 +165,14 @@ const embeddingClustersToGroups = (embedding, lut, network) => {
   }
 };
 
+// people without skills are listed in a grid at the top left
+const cornerGrid = (count, width) => {
+  const [margin, colWidth, rowHeight] = [15, 140, 18];
+  const cols = Math.max(1, Math.min(Math.ceil(Math.sqrt(count/2)), Math.floor(width/colWidth)));
+
+  return (i) => ({x: margin + (i%cols)*colWidth, y: margin + Math.floor(i/cols)*rowHeight});
+};
+
 const matrixToNetwork = (matrix, embedding, width, height, Z, names) => {
   const nodes = [];
   const links = [];
@@ -195,7 +203,6 @@ const matrixToNetwork = (matrix, embedding, width, height, Z, names) => {
 const addBrainWebToElementWorkerFn = (people, width, height) => {
   const names = people.map((o) => o.displayname);
   const radius = 5;
-  const maj = width/height;
 
   const fullNetwork = peopleArrToNetwork(people);
   const matrix = networkToSkillsMatrix(fullNetwork, people);
@@ -253,20 +260,8 @@ const addBrainWebToElementWorkerFn = (people, width, height) => {
   pruneSkillsMatrixBasedOnEmbeddingNearestNeighbours(matrix2, embedding5);
 
   // add null entries back
-  const finalMatrix = JSON.parse(JSON.stringify(matrix));
-  const finalEmbedding = [];
-  let j=0;
-  const R = 0.9*width/Z/2;
-  for(let i=0; i<matrix.length; i++) {
-    if(lut.indexOf(i)<0) {
-      const theta = 2*Math.PI*j/(matrix.length-lut.length);
-      finalEmbedding[i] = [R*Math.cos(theta), (R/maj)*Math.sin(theta)];
-      j++;
-    }
-    for(let k=0; k<matrix.length; k++) {
-      finalMatrix[i][k]=0;
-    }
-  }
+  const finalMatrix = matrix.map(() => new Float32Array(matrix.length));
+  const finalEmbedding = matrix.map(() => [0, 0]);
   for(let i=0; i<lut.length; i++) {
     finalEmbedding[lut[i]] = embedding[i];
     for(let k=0; k<lut.length; k++) {
@@ -276,6 +271,9 @@ const addBrainWebToElementWorkerFn = (people, width, height) => {
 
   // build network
   const prunedNetwork = matrixToNetwork(finalMatrix, finalEmbedding, width, height, Z, names);
+  const position = cornerGrid(matrix.length - lut.length, width);
+  prunedNetwork.nodes.filter((node, i) => !lut.includes(i))
+    .forEach((node, i) => Object.assign(node, position(i), {isolated: true}));
 
   // cluster groups
   embeddingClustersToGroups(embedding5, lut, prunedNetwork);

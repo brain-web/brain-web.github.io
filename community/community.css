@@ -144,3 +144,23 @@
     padding-left: 16px !important;
     padding-right: 16px !important;
 }
+
+/* the search field's box spans the window: let clicks through to the graph */
+#search-field {
+    pointer-events: none;
+}
+
+#search-field .q-select {
+    pointer-events: auto;
+}
+
+/* end the graph above the search field and the button */
+#network {
+    bottom: 75px;
+}
+
+@media (max-width: 600px) {
+    #network {
+        bottom: 140px;
+    }
+}
