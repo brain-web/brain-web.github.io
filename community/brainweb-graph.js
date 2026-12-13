@@ -28,6 +28,9 @@ const drag = (simulation) => {
     .on("end", dragended);
 };
 
+// links pull their ends at least this close, however far apart they start
+const MAX_LINK_LENGTH = 40;
+
 // ticks computed before drawing, and the short animated settle that follows
 const SILENT_TICKS = 250;
 const SETTLE_ALPHA = 0.1;
@@ -49,7 +52,7 @@ const createSimulation = (nodes, links) => {
         .distance((link) => {
           const dist = Math.sqrt((link.source.x - link.target.x)**2 + (link.source.y - link.target.y)**2);
 
-          return dist;
+          return Math.min(dist, MAX_LINK_LENGTH);
         }))
     .force("collision", d3.forceCollide(5))
     .stop();
